@@ -1,6 +1,10 @@
 name: build
-on: { push: { branches: [main] }, workflow_dispatch: {} }
-permissions: { contents: read, pages: write, id-token: write }
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -10,14 +14,14 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v3
         with: { gradle-version: '8.7' }
+      - name: Use a fixed signing key (if the secret is set)
+        env:
+          KEY: ${{ secrets.DEBUG_KEYSTORE }}
+        run: if [ -n "$KEY" ]; then mkdir -p ~/.android && echo "$KEY" | base64 -d > ~/.android/debug.keystore; fi
       - run: gradle -p android assembleDebug
-      - uses: actions/upload-artifact@v4
-        with: { name: lob-apk, path: android/app/build/outputs/apk/debug/app-debug.apk }
-  pages:
-    runs-on: ubuntu-latest
-    environment: github-pages
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/upload-pages-artifact@v3
-        with: { path: web }
-      - uses: actions/deploy-pages@v4
+      - name: Publish APK as the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk lob.apk
+          gh release create "v$GITHUB_RUN_NUMBER" lob.apk --title "Lob $GITHUB_RUN_NUMBER" --notes "Android app" --latest
