@@ -2,9 +2,9 @@
 Send files straight between devices (WebRTC). Website + Android app.
 
 ## Setup
-1. Create a Firebase project and a Realtime Database. Paste `database.rules.json` into its Rules tab.
-2. Put the database URL and your site URL in `web/config.js`.
-3. Push to a GitHub repo (branch `main`). In Settings > Pages, set Source to **GitHub Actions**.
+1. In Firebase (gigglebytes-57111) > Realtime Database > Rules, add the `lob` block from `database.rules.json` inside your existing `rules`. Do not remove other apps' rules.
+2. `web/config.js` is already filled in.
+3. Push to github.com/sanchar303/lob (branch `main`). In Settings > Pages, set Source to **GitHub Actions**.
 4. The website deploys itself. The APK is under Actions > latest run > Artifacts > `lob-apk` (Android 10+).
 
 ## Limits

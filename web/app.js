@@ -8,11 +8,12 @@ let links = store('links') || {};
 for (const id in links) if (Date.now() - links[id].t > 30 * 864e5) delete links[id];
 store('links', links);
 
-firebase.initializeApp({ databaseURL: LOB_DB });
+firebase.initializeApp(LOB_FIREBASE);
 const db = firebase.database();
-const send = (to, msg) => db.ref('inbox/' + to).push({ ...msg, from: me.id, name: me.name });
+const ref = p => db.ref('lob/' + p);
+const send = (to, msg) => ref('inbox/' + to).push({ ...msg, from: me.id, name: me.name });
 const present = [];
-function announce(path, value) { const r = db.ref(path); present.push(r); r.onDisconnect().remove(); r.set(value); }
+function announce(path, value) { const r = ref(path); present.push(r); r.onDisconnect().remove(); r.set(value); }
 
 let nearby = {}, online = {}, target, busy = false, code = null;
 const peers = {};
@@ -31,7 +32,7 @@ function render() {
   if (!Object.keys(all).length) $('devices').textContent = 'No devices yet. Open Lob on another device on this Wi-Fi, or connect with a code.';
 }
 function watch(id) {
-  db.ref('online/' + id).on('value', s => {
+  ref('online/' + id).on('value', s => {
     if (!links[id]) return;
     if (s.val()) { online[id] = s.val(); links[id] = { name: s.val(), t: Date.now() }; store('links', links); }
     else delete online[id];
@@ -44,8 +45,8 @@ function progress(v) { $('bar').hidden = v === null; $('bar').value = v || 0; }
 
 async function start() {
   render();
-  await db.ref('inbox/' + me.id).remove();
-  db.ref('inbox/' + me.id).on('child_added', s => { const m = s.val(); s.ref.remove(); handle(m); });
+  await ref('inbox/' + me.id).remove();
+  ref('inbox/' + me.id).on('child_added', s => { const m = s.val(); s.ref.remove(); handle(m); });
   announce('online/' + me.id, me.name);
   Object.keys(links).forEach(watch);
   try { // same public IP = same network
@@ -53,7 +54,7 @@ async function start() {
     let h = 0; for (const c of 'lob' + ip) h = Math.imul(h, 31) + c.charCodeAt(0) | 0;
     const room = 'rooms/n' + (h >>> 0);
     announce(room + '/' + me.id, me.name);
-    db.ref(room).on('value', s => { nearby = s.val() || {}; render(); });
+    ref(room).on('value', s => { nearby = s.val() || {}; render(); });
   } catch { say('Nearby search is unavailable. Connect with a code.'); }
   const q = new URLSearchParams(location.search).get('code');
   if (q) { showCode(); $('enter').value = q; }
@@ -134,7 +135,7 @@ let codeRef, timer;
 function newCode() {
   codeRef?.remove();
   code = String(100000 + crypto.getRandomValues(new Uint32Array(1))[0] % 900000);
-  codeRef = db.ref('codes/' + code); codeRef.onDisconnect().remove(); codeRef.set(me.id);
+  codeRef = ref('codes/' + code); codeRef.onDisconnect().remove(); codeRef.set(me.id);
   $('code').textContent = code; $('qr').replaceChildren();
   new QRCode($('qr'), { text: (location.protocol === 'file:' ? LOB_URL : location.origin + location.pathname) + '?code=' + code, width: 180, height: 180 });
 }
@@ -144,7 +145,7 @@ $('close').onclick = () => $('dlg').close();
 $('dlg').onclose = () => { clearInterval(timer); codeRef?.remove(); code = null; };
 $('link').onclick = async () => {
   const c = $('enter').value.trim(); if (!/^\d{6}$/.test(c)) return;
-  const id = (await db.ref('codes/' + c).get()).val();
+  const id = (await ref('codes/' + c).get()).val();
   if (id && id !== me.id) { send(id, { t: 'link', code: c }); $('enter').value = ''; $('enter').placeholder = 'Confirm on the other device'; }
   else { $('enter').value = ''; $('enter').placeholder = 'Code expired, try again'; }
 };
