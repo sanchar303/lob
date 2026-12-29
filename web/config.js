@@ -8,4 +8,4 @@ window.LOB_FIREBASE = {
   appId: "1:225904754716:web:e5afec9c34bc3bc2889fd9"
 };
 // Where the website is hosted (the QR code in the Android app points here)
-window.LOB_URL = "https://sanchar303.github.io/lob/";
+window.LOB_URL = "https://lob-share.pages.dev";
