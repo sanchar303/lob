@@ -26,7 +26,7 @@ dialog{border:0;border-radius:24px;background:#fff;color:var(--ink);text-align:c
 dialog input{width:100%;text-align:center;font-size:20px;padding:10px;margin:8px 0 14px;border:2px solid var(--mist);border-radius:14px}#code{font-size:44px;font-weight:800;letter-spacing:6px}#qr img{margin:8px auto}
 #toast{position:fixed;left:50%;bottom:20px;translate:-50% 0;background:#fff;color:var(--ink);padding:12px 20px;border-radius:30px;font-weight:600;box-shadow:0 10px 30px #0008;max-width:92vw;z-index:2}#toast:empty{display:none}
 @keyframes ping{0%{transform:scale(.1);opacity:.7}100%{transform:scale(1.3);opacity:0}}@keyframes pop{from{transform:scale(.4);opacity:0}}@keyframes rise{from{transform:translateY(14px);opacity:0}}@keyframes blink{50%{opacity:.4}}
-[hidden]{display:none!important}@media(max-width:760px){#transfer{position:fixed;left:10px;right:10px;bottom:10px;z-index:3;background:#0b1045f2}main{grid-template-columns:minmax(0,1fr)}#stage{min-height:420px}h1{font-size:34px}}
+#apk{position:fixed;left:12px;right:12px;bottom:12px;max-width:420px;margin:auto;background:#0b1045;z-index:4}a{color:var(--sun);font-weight:600;display:inline-block;padding:10px}[hidden]{display:none!important}@media(max-width:760px){#transfer{position:fixed;left:10px;right:10px;bottom:10px;z-index:3;background:#0b1045f2}main{grid-template-columns:minmax(0,1fr)}#stage{min-height:420px}h1{font-size:34px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
 <header><img src="icon.svg" alt=""><h1>Lob</h1><span id="net" role="status">Connecting</span></header>
@@ -37,8 +37,9 @@ dialog input{width:100%;text-align:center;font-size:20px;padding:10px;margin:8px
 <section class="panel"><h2>This device</h2><p id="name"></p><div class="row"><button id="rename">Change name</button><button class="go" id="connect">Connect with a code</button></div></section>
 <section class="panel" id="transfer" hidden><h2 id="what"></h2><div id="track"><div id="fill"></div></div><p id="stats"></p><button id="cancel">Cancel transfer</button></section>
 <section class="panel"><h2>Activity</h2><ul id="log"><li>Sent and received files show up here.</li></ul></section>
-<section class="panel"><h2>How it works</h2><ol><li>Open Lob on both devices. Same Wi-Fi devices appear by themselves.</li><li>Different networks? Connect with a code once.</li><li>Files go directly between devices and are never uploaded. Keep both screens on.</li><li>Some office and mobile networks block direct transfers.</li></ol><p><button id="forget">Forget linked devices</button></p></section>
+<section class="panel"><h2>How it works</h2><ol><li>Open Lob on both devices. Same Wi-Fi devices appear by themselves.</li><li>Different networks? Connect with a code once.</li><li>Files go directly between devices and are never uploaded. Keep both screens on.</li><li>Some office and mobile networks block direct transfers.</li></ol><p><button id="forget">Forget linked devices</button> <a id="getapp" hidden>Download Android app</a></p></section>
 </aside></main>
+<div id="apk" class="panel" hidden><p>Get the Lob app for Android? It saves files straight to Downloads.</p><a id="apklink">Download APK</a> <button id="later">Not now</button></div>
 <div id="toast" role="status"></div><input type="file" id="pick" multiple hidden>
 <dialog id="dlg"><p>Scan this, or type the code on the other device</p><div id="qr"></div><div id="code"></div><input id="enter" inputmode="numeric" maxlength="6" placeholder="Their 6-digit code" aria-label="Their 6-digit code"><button class="go" id="link">Link</button> <button id="close">Close</button></dialog>
 <dialog id="ask"><form method="dialog"><h2 id="q"></h2><p><button value="">Decline</button> <button class="go" value="yes">Accept</button></p></form></dialog>

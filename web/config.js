@@ -9,3 +9,5 @@ window.LOB_FIREBASE = {
 };
 // Where the website is hosted (the QR code in the Android app points here)
 window.LOB_URL = "https://lob-share.pages.dev/";
+// Direct APK download link. Leave "" to hide the download prompt.
+window.LOB_APK = "https://github.com/sanchar303/lob/releases/latest/download/lob.apk";

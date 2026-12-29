@@ -59,7 +59,10 @@ let toastTimer, began, active;
 function say(t) { $('toast').textContent = t; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').textContent = '', 4000); }
 function log(t) { const li = document.createElement('li'); li.textContent = new Date().toLocaleTimeString([], { timeStyle: 'short' }) + '  ' + t; if (!$('log').dataset.used) { $('log').replaceChildren(); $('log').dataset.used = 1; } $('log').prepend(li); }
 function status(t) { $('transfer').hidden = false; $('what').textContent = t; }
+let painted = 0;
 function progress(done, total) {
+  if (done < total && performance.now() - painted < 100) return;
+  painted = performance.now();
   began ||= performance.now();
   const speed = done / Math.max((performance.now() - began) / 1000, .2), v = done / (total || 1);
   $('fill').style.width = v * 100 + '%';
@@ -75,7 +78,7 @@ function ask(text) {
 async function start() {
   render();
   await ref('inbox/' + me.id).remove();
-  ref('inbox/' + me.id).on('child_added', s => { const m = s.val(); s.ref.remove(); handle(m); });
+  ref('inbox/' + me.id).on('child_added', s => { const m = s.val(); s.ref.remove(); handle(m).catch(() => { idle(); say('Something went wrong. Try again.'); }); });
   announce('online/' + me.id, me.name);
   Object.keys(links).forEach(watch);
   try { // same public IP = same network
@@ -89,22 +92,28 @@ async function start() {
   if (q) { showCode(); $('enter').value = q; }
 }
 
-function peer(sid) {
+const pending = {}, others = {}, dead = new Set();
+async function remote(sid, desc) {
+  await peers[sid].setRemoteDescription(desc);
+  for (const c of pending[sid] || []) await peers[sid].addIceCandidate(c);
+  delete pending[sid];
+}
+function peer(sid, to) {
   const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
   pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') finish(sid, 'Connection failed. These networks may block direct transfers.'); };
-  active = sid; return peers[sid] = pc;
+  pc.onicecandidate = e => e.candidate && send(to, { t: 'ice', sid, c: e.candidate.toJSON() });
+  others[sid] = to; active = sid; return peers[sid] = pc;
 }
 function finish(sid, text) { if (peers[sid]) { peers[sid].close(); delete peers[sid]; } idle(); say(text); log(text); }
-const gathered = pc => new Promise(r => { setTimeout(r, 3000); pc.onicegatheringstatechange = () => pc.iceGatheringState === 'complete' && r(); });
 
 async function offer(to, files) {
   if (busy || !files.length) return;
   busy = true; status('Waiting for them to accept');
-  const sid = String(Date.now()), pc = peer(sid), dc = pc.createDataChannel('f');
+  const sid = String(Date.now()), pc = peer(sid, to), dc = pc.createDataChannel('f');
   dc.onopen = () => upload(sid, dc, files).catch(() => finish(sid, 'Transfer stopped. Send the files again.'));
   dc.onmessage = () => finish(sid, `Sent ${files.length} file(s): ${files.map(f => f.name).join(', ')}`);
   dc.onclose = () => peers[sid] && finish(sid, 'Transfer stopped. Send the files again.');
-  await pc.setLocalDescription(await pc.createOffer()); await gathered(pc);
+  await pc.setLocalDescription(await pc.createOffer());
   send(to, { t: 'offer', sid, sdp: pc.localDescription.sdp, count: files.length, size: files.reduce((a, f) => a + f.size, 0) });
   setTimeout(() => peers[sid] && dc.readyState === 'connecting' && finish(sid, 'No answer. Try again.'), 60000);
 }
@@ -113,10 +122,13 @@ async function upload(sid, dc, files) {
   dc.bufferedAmountLowThreshold = 1 << 20;
   for (const f of files) {
     dc.send(JSON.stringify({ name: f.name, type: f.type }));
+    let block;
     for (let o = 0; o < f.size; o += 65536) {
-      const chunk = await f.slice(o, o + 65536).arrayBuffer();
+      const at = o % 4194304;
+      if (!at) block = await f.slice(o, o + 4194304).arrayBuffer();
+      const chunk = block.slice(at, at + 65536);
       if (dc.bufferedAmount > 8 << 20) await new Promise((res, rej) => { dc.onbufferedamountlow = res; dc.addEventListener('close', rej, { once: true }); });
-      dc.send(chunk); done += chunk.byteLength; status('Sending ' + f.name); progress(done, total);
+      dc.send(chunk); done += chunk.byteLength; if ($('what').textContent !== 'Sending ' + f.name) status('Sending ' + f.name); progress(done, total);
     }
     dc.send('{"end":1}');
   }
@@ -148,16 +160,24 @@ function receive(sid, dc, total) {
 async function handle(m) {
   if (m.t === 'offer') {
     if (busy) return send(m.from, { t: 'no', sid: m.sid });
-    busy = true;
+    busy = true; active = m.sid; others[m.sid] = m.from;
     if (!await ask(`${m.name} wants to send ${m.count} file(s), ${mb(m.size)}`)) { busy = false; return send(m.from, { t: 'no', sid: m.sid }); }
+    if (dead.has(m.sid)) return idle();
     status('Connecting');
-    const pc = peer(m.sid);
+    const pc = peer(m.sid, m.from);
     pc.ondatachannel = e => receive(m.sid, e.channel, m.size);
-    await pc.setRemoteDescription({ type: 'offer', sdp: m.sdp });
-    await pc.setLocalDescription(await pc.createAnswer()); await gathered(pc);
+    await remote(m.sid, { type: 'offer', sdp: m.sdp });
+    await pc.setLocalDescription(await pc.createAnswer());
     send(m.from, { t: 'answer', sid: m.sid, sdp: pc.localDescription.sdp });
-  } else if (m.t === 'answer' && peers[m.sid]) peers[m.sid].setRemoteDescription({ type: 'answer', sdp: m.sdp });
-  else if (m.t === 'no') finish(m.sid, 'The other device declined or is busy.');
+  } else if (m.t === 'answer' && peers[m.sid]) await remote(m.sid, { type: 'answer', sdp: m.sdp });
+  else if (m.t === 'ice') {
+    if (peers[m.sid]?.remoteDescription) await peers[m.sid].addIceCandidate(m.c);
+    else (pending[m.sid] ||= []).push(m.c);
+  }
+  else if (m.t === 'no') {
+    dead.add(m.sid);
+    if (m.sid === active && busy) { if ($('ask').open) $('ask').close(); finish(m.sid, 'The other device cancelled, declined or is busy.'); }
+  }
   else if (m.t === 'link' && code && m.code === code) {
     $('dlg').close(); if (!await ask(`Link with ${m.name}?`)) return;
     send(m.from, { t: 'linked' }); addLink(m.from, m.name); }
@@ -180,7 +200,7 @@ $('namer').onclose = () => {
   present.forEach((v, p) => announce(p, n));
   me.name = n; store('me', me); $('name').textContent = n; say('Name saved');
 };
-$('cancel').onclick = () => active && peers[active] ? finish(active, 'Transfer cancelled') : idle();
+$('cancel').onclick = () => { if (others[active]) send(others[active], { t: 'no', sid: active }); finish(active, 'Transfer cancelled'); };
 $('connect').onclick = showCode;
 $('close').onclick = () => $('dlg').close();
 $('dlg').onclose = () => { clearInterval(timer); codeRef?.remove(); code = null; };
@@ -193,3 +213,11 @@ $('link').onclick = async () => {
 $('pick').onchange = e => { offer(target, [...e.target.files]); e.target.value = ''; };
 $('forget').onclick = () => { store('links', links = {}); online = {}; render(); };
 start();
+
+// Offer the Android app in browsers (not inside the app, not on iPhone)
+if (window.LOB_APK && !window.Android && !/iPhone|iPad/.test(navigator.userAgent)) {
+  $('getapp').href = $('apklink').href = LOB_APK;
+  $('getapp').hidden = false;
+  $('apk').hidden = !/Android/.test(navigator.userAgent) || !!store('noapk');
+  $('later').onclick = () => { store('noapk', 1); $('apk').hidden = true; };
+}
